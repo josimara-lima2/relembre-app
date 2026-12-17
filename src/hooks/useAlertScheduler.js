@@ -6,137 +6,75 @@ import postura from './../assets/images/postura.png';
 import desconectar from './../assets/images/andando.png';
 import alimentacao from './../assets/images/salada.png';
 import agua from './../assets/images/agua.png';
-import { fetchAuthSession } from '@aws-amplify/auth';
-import axios from 'axios';
-let notificacaoBlock = false;
+import { fetchRandomHabitTip, fetchWaterGoal } from '../lib/relembreApi';
 
-export default function useAlertScheduler() {
+export default function useAlertScheduler(userId) {
   const timeoutRef = useRef(null);
-  const meta = useRef(2000)
+  const meta = useRef(2000);
 
-  const buscarMetaAgua = async () => {
-  try {
-    const session = await fetchAuthSession();
-    const idToken = session.tokens?.idToken?.toString();
-
-    const { data } = await axios.get(
-      `${import.meta.env.VITE_URL_API}meta-agua/`,
-      {
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-        },
-      }
-    );
-
-    console.log('Meta atual:', data.metaAgua);
-    return data.metaAgua;
-  } catch (err) {
-    console.error('Erro ao buscar meta de água:', err);
-    return null;
-  }
-};
-
-useEffect(() => {
-    const metaAgua = async () => {
-      try {
-        meta.current = await buscarMetaAgua();
-        if (meta.current) {
-          console.log('Meta de água atual:', meta.current);
-        }
-      } catch (err) {
-        console.error('Erro ao buscar meta de água:', err);
-      }
+  useEffect(() => {
+    let active = true;
+    const imagesHabitos = {
+      pausa, alongamento, respiracao, postura, desconectar, alimentacao, agua
     };
 
-    metaAgua();
-  }, []); 
+    async function disparaNotificacao() {
+      if (Notification.permission !== 'granted') return;
 
-  const imagesHabitos = {
-    pausa, alongamento, respiracao, postura, desconectar, alimentacao, agua
-  };
-
-
-  const handleHabito = async () => {
-    try {
-      const session = await fetchAuthSession();
-      const idToken = session.tokens?.idToken?.toString();
-
-      const res = await axios.post(
-        `${import.meta.env.VITE_URL_API}alert`,
-        {}, {
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-      }
-      );
-      console.log('Resposta da API:', res.data);
-      return res.data[0] || null
-    } catch (error) {
-      console.error('Erro na chamada autenticada:', error);
-    }
-  };
-
-  
-  async function disparaNotificacao() {
-    if (Notification.permission !== 'granted') return;
-    if (notificacaoBlock) return;
-
-    const habit = await handleHabito();
-    console.log('Disparando notificação:', habit);
-    if (!habit) return;
-    const corpo = habit.key.startsWith('agua')
-      ? `${habit.body}! Sua Meta é: ${meta.current || '2000'} ml`
-      : habit.body;
-    const keyPrefix = habit.key.split('_')[0];
-    const iconImg = imagesHabitos[keyPrefix] || imagesHabitos[habit.key];
-
-
-    new Notification(habit.title, {
-      body: corpo,
-      icon: iconImg,
-      tag: habit.key,
-      silent: false,
-      renotify: true,
-    });
-  };
-  function notificacoesInterval() {
-    clearTimeout(timeoutRef.current);
-    timeoutRef.current = setTimeout(() => {
-      const taskActive = { id: null };
-      if (!taskActive?.id) {
-        disparaNotificacao();
-        notificacoesInterval();
-      }
-      // 1800000 - 30 minutos
-    }, 30000); // 30 segundos
-  }
-
-  function blockNotificacao() {
-    notificacaoBlock = true;
-  }
-
-  async function initNotificacoes() {
-    if (!('Notification' in window)) return;
-
-    if (Notification.permission === 'default') {
       try {
-        const permission = await Notification.requestPermission();
-        if (permission === 'granted') {
-          notificacoesInterval();
-        }
-      } catch (e) {
-        console.error(`Permissão negada: ${e}`);
-      }
-    } else if (Notification.permission === 'granted') {
-      notificacoesInterval();
-    } else {
-      console.warn('Notificações bloqueadas pelo navegador.');
-    }
-  }
+        const habit = await fetchRandomHabitTip();
+        if (!active || !habit) return;
 
-  return {
-    initNotificacoes,
-    blockNotificacao
-  };
+        const corpo = habit.habit_key.startsWith('agua')
+          ? `${habit.body}! Sua Meta é: ${meta.current || '2000'} ml`
+          : habit.body;
+        const keyPrefix = habit.habit_key.split('_')[0];
+        const iconImg = imagesHabitos[keyPrefix] || imagesHabitos[habit.habit_key];
+
+        new Notification(habit.title, {
+          body: corpo,
+          icon: iconImg,
+          tag: habit.habit_key,
+          silent: false,
+          renotify: true,
+        });
+      } catch (error) {
+        console.error('Erro ao buscar alerta:', error);
+      }
+    }
+
+    function scheduleNotification() {
+      timeoutRef.current = window.setTimeout(async () => {
+        await disparaNotificacao();
+        if (active) scheduleNotification();
+      }, 30000);
+    }
+
+    async function initialize() {
+      if (!('Notification' in window)) return;
+
+      try {
+        const goal = await fetchWaterGoal(userId);
+        if (goal) meta.current = goal;
+      } catch (error) {
+        console.error('Erro ao buscar meta de água para notificações:', error);
+      }
+
+      if (Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+      if (active && Notification.permission === 'granted') {
+        scheduleNotification();
+      }
+    }
+
+    initialize().catch((error) => {
+      console.error('Erro ao inicializar notificações:', error);
+    });
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeoutRef.current);
+    };
+  }, [userId]);
 }

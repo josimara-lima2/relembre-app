@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { fetchAuthSession } from '@aws-amplify/auth';
-import axios from 'axios';
+import { fetchHabitTips } from '../lib/relembreApi';
 export default function CardDicas({
     habitos,
     habitoSelecionado,
@@ -8,38 +7,34 @@ export default function CardDicas({
 }) {
     const [ideiasAPI, setIdeiasAPI] = useState([]);
     const [isActive, setIsActive] = useState(false);
+    const [errorMessage, setErrorMessage] = useState('');
 
     useEffect(() => {
+        let active = true;
         setIdeiasAPI([]);
+        setErrorMessage('');
         const buscarIdeias = async () => {
+            if (!habitoSelecionado) {
+                setIsActive(false);
+                return;
+            }
+
             setIsActive(true);
-            if (!habitoSelecionado) return;
-
             try {
-                const session = await fetchAuthSession();
-                const idToken = session.tokens?.idToken?.toString();
-
-                const { data } = await axios.post(
-                    `https://7oyg2tk4qa.execute-api.us-east-1.amazonaws.com/v1/alert`, {
-                    "q": habitoSelecionado
-                },
-                    {
-                        headers: {
-                            Authorization: `Bearer ${idToken}`,
-                            'Content-Type': 'application/json',
-                        },
-                    }
-                );
-                console.log('Ideias recebidas:', data);
-                setIdeiasAPI(data);
+                const tips = await fetchHabitTips(habitoSelecionado);
+                if (active) setIdeiasAPI(tips);
             } catch (err) {
                 console.error('Erro ao buscar ideias:', err);
+                if (active) setErrorMessage('Não foi possível carregar as ideias. Tente novamente.');
             } finally {
-                setIsActive(false);
+                if (active) setIsActive(false);
             }
         };
 
         buscarIdeias();
+        return () => {
+            active = false;
+        };
     }, [habitoSelecionado]);
     const titulo = habitos.find((h) => h.key === habitoSelecionado)?.title || 'Hábito';
 
@@ -62,8 +57,9 @@ export default function CardDicas({
             </div>
 
             {isActive && <p className="text-gray-500">Carregando ideias...</p>}
+            {errorMessage && <p role="alert" className="text-red-700">{errorMessage}</p>}
 
-            {ideias.length > 0 ? (
+            {!errorMessage && ideias.length > 0 ? (
                 <ul className="list-disc list-inside space-y-2 text-gray-700">
                     {ideiasAPI.map((item) => item.body).map((dica, i) => (
                         <li key={i}>{dica}</li>

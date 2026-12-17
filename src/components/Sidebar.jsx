@@ -15,9 +15,8 @@ import LogoutIcon from "@mui/icons-material/Logout";
 import logo from './../assets/images/logo.png';
 
 import { Link, useLocation } from "react-router-dom";
-import { signOut } from "@aws-amplify/auth";
-import useAlertScheduler from "../hooks/useAlertScheduler";
 import { useState } from "react";
+import { supabase } from '../lib/supabase';
 
 const expandedWidth = 240;
 const collapsedWidth = 60;
@@ -29,9 +28,16 @@ const navItems = [
 
 export default function Sidebar() {
   const [open, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
   const location = useLocation();
-  const { blockNotificacao } = useAlertScheduler();
   const theme = useTheme();
+
+  async function handleSignOut() {
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      setLogoutError(`Não foi possível sair: ${error.message}`);
+    }
+  }
 
   return (
     <Drawer
@@ -102,10 +108,7 @@ export default function Sidebar() {
 
         <ListItem disablePadding>
           <ListItemButton
-            onClick={() => {
-              blockNotificacao();
-              signOut();
-            }}
+            onClick={handleSignOut}
             sx={{
               justifyContent: open ? "initial" : "center",
               px: 2.5,
@@ -126,6 +129,14 @@ export default function Sidebar() {
             {open && <ListItemText primary="Sair" />}
           </ListItemButton>
         </ListItem>
+        {logoutError && (
+          <ListItem>
+            <ListItemText
+              primary={logoutError}
+              primaryTypographyProps={{ color: 'error', variant: 'caption' }}
+            />
+          </ListItem>
+        )}
       </List>
     </Drawer>
   );

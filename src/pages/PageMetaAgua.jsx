@@ -1,70 +1,58 @@
 import { ToastContainer, toast } from 'react-toastify';
 import React, { useState, useEffect } from 'react';
-import { fetchAuthSession } from '@aws-amplify/auth';
-import axios from 'axios';
+import { motion } from "framer-motion"
+import { withRotate, withHover, withRandomColor } from "../components/Teste.tsx"
+import { fetchWaterGoal, saveWaterGoal } from '../lib/relembreApi';
 
-export default function MetaAgua() {
+export default function MetaAgua({ user }) {
   const [metaAgua, setMetaAgua] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    buscarMetaAgua().then(setMetaAgua);
-  }, []);
+    let active = true;
+    setIsLoading(true);
+    fetchWaterGoal(user.id)
+      .then((goal) => {
+        if (active) setMetaAgua(goal ?? '');
+      })
+      .catch((err) => {
+        console.error('Erro ao buscar meta de água:', err);
+        toast.error('Não foi possível carregar sua meta de água.', { position: 'top-right' });
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
-  const buscarMetaAgua = async () => {
-    try {
-      const session = await fetchAuthSession();
-      const idToken = session.tokens?.idToken?.toString();
-
-      const { data } = await axios.get(
-        `${import.meta.env.VITE_URL_API}meta-agua/`,
-        {
-          headers: {
-            Authorization: `Bearer ${idToken}`,
-          },
-        }
-      );
-
-      console.log('Meta atual:', data.metaAgua);
-      return data.metaAgua;
-    } catch (err) {
-      console.error('Erro ao buscar meta de água:', err);
-      return null;
-    }
-  };
-
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
 
   const salvarMetaAgua = async (novaMeta) => {
+    const goalMl = Number(novaMeta);
+    if (!Number.isInteger(goalMl) || goalMl <= 0) {
+      toast.error('Informe uma meta em mililitros maior que zero.', { position: 'top-right' });
+      return;
+    }
+
     try {
       setIsLoading(true);
-      const session = await fetchAuthSession();
-      const idToken = session.tokens?.idToken?.toString();
-
-      const response = await axios.post(
-        `${import.meta.env.VITE_URL_API}meta-agua`,
-        { metaAgua: novaMeta },
-        {
-          headers: {
-            Authorization: `Bearer ${idToken}`,
-          },
-        }
-      );
-
-
-      const notify = () => toast('Meta de água salva com sucesso!', {
-        position: "top-right"
-      });
-
-      notify();
+      const savedGoal = await saveWaterGoal(user.id, goalMl);
+      setMetaAgua(savedGoal);
+      toast('Meta de água salva com sucesso!', { position: 'top-right' });
     } catch (err) {
       console.error('Erro ao salvar meta:', err);
-      toast.error('Erro ao salvar meta de água', {
-        position: "top-right"
-      });
+      toast.error('Erro ao salvar meta de água.', { position: 'top-right' });
     } finally {
       setIsLoading(false);
     }
   };
+
+
+const Box = motion.div
+
+const FancyBox = withRandomColor(withHover(withRotate(Box)))
+
 
   return (
     <div className="flex flex-col min-h-screen p-4">
@@ -76,7 +64,10 @@ export default function MetaAgua() {
         placeholder="Ex: 2000 ml"
         className="border border-gray-300 outline-none p-2 rounded w-48"
         value={metaAgua}
-        onChange={(e) => setMetaAgua(parseInt(e.target.value))}
+        min="1"
+        step="1"
+        disabled={isLoading}
+        onChange={(e) => setMetaAgua(e.target.value)}
       />
 
       <button
@@ -86,6 +77,7 @@ export default function MetaAgua() {
       >
         Salvar
       </button>
+      <FancyBox style={{ width: 100, height: 100 }} />
       <ToastContainer />
     </div>
   );

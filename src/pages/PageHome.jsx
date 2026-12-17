@@ -1,6 +1,4 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
-import { fetchAuthSession } from '@aws-amplify/auth';
 import CardDicas from '../components/CardDicas';
 import agua from './../assets/images/agua.png';
 import pausa from './../assets/images/pausa.png';
@@ -11,6 +9,7 @@ import andando from './../assets/images/andando.png';
 import salada from './../assets/images/salada.png';
 import SwiperDicas from '../components/SwiperDicas';
 import clsx from 'clsx';
+import { fetchWaterGoal } from '../lib/relembreApi';
 
 const dicasSaude = [
   'Beba água regularmente durante o expediente.',
@@ -32,6 +31,7 @@ const habitos = [
 
 const PageHome = ({ user }) => {
   const [metaAgua, setMetaAgua] = useState(0);
+  const [erroMetaAgua, setErroMetaAgua] = useState('');
   const [dicaIndex, setDicaIndex] = useState(0);
   const [habitoSelecionado, setHabitoSelecionado] = useState(null);
 
@@ -39,20 +39,11 @@ const PageHome = ({ user }) => {
   useEffect(() => {
     const buscarMetaAgua = async () => {
       try {
-        const session = await fetchAuthSession();
-        const idToken = session.tokens?.idToken?.toString();
-
-        const { data } = await axios.get(
-          `${import.meta.env.VITE_URL_API}meta-agua/`,
-          {
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-            },
-          }
-        );
-        setMetaAgua(data.metaAgua);
+        const goal = await fetchWaterGoal(user.id);
+        setMetaAgua(goal ?? 0);
       } catch (err) {
         console.error('Erro ao buscar meta de água:', err);
+        setErroMetaAgua('Não foi possível carregar sua meta de água.');
       }
     };
 
@@ -63,7 +54,7 @@ const PageHome = ({ user }) => {
     }, 5000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [user.id]);
 
   return (
     <div className="p-8 bg-gray-50 min-h-screen space-y-8">
@@ -79,7 +70,9 @@ const PageHome = ({ user }) => {
           <img src={agua} alt="Ícone de água" className='w-16 h-16' />
           <div>
             <p className="text-sm text-blue-700 font-medium">Meta diária</p>
-            <p className="text-2xl font-bold text-blue-800">{metaAgua} ml</p>
+            <p className="text-2xl font-bold text-blue-800">
+              {erroMetaAgua || `${metaAgua} ml`}
+            </p>
           </div>
         </div>
 
