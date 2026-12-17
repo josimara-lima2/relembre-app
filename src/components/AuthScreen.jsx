@@ -8,6 +8,7 @@ export default function AuthScreen() {
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -31,10 +32,15 @@ export default function AuthScreen() {
         return;
       }
 
-      const { data, error } = await supabase.auth.signUp({ email, password });
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: window.location.origin },
+      });
       if (error) throw error;
 
       if (!data.session) {
+        setAwaitingConfirmation(true);
         setSuccessMessage('Cadastro realizado. Confira seu e-mail para confirmar a conta.');
       }
     } catch (error) {
@@ -48,6 +54,27 @@ export default function AuthScreen() {
     setMode(nextMode);
     setErrorMessage('');
     setSuccessMessage('');
+    setAwaitingConfirmation(false);
+  }
+
+  async function resendConfirmation() {
+    setErrorMessage('');
+    setSuccessMessage('');
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) throw error;
+      setSuccessMessage('Enviamos um novo link de confirmação para seu e-mail.');
+    } catch (error) {
+      setErrorMessage(error.message || 'Não foi possível reenviar o e-mail de confirmação.');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -92,6 +119,16 @@ export default function AuthScreen() {
 
           {errorMessage && <p role="alert" className="text-sm text-red-700">{errorMessage}</p>}
           {successMessage && <p role="status" className="text-sm text-green-700">{successMessage}</p>}
+          {awaitingConfirmation && (
+            <button
+              className="w-full text-sm text-indigo-700 underline disabled:opacity-60"
+              disabled={isSubmitting}
+              onClick={resendConfirmation}
+              type="button"
+            >
+              Reenviar e-mail de confirmação
+            </button>
+          )}
 
           <button
             className="w-full rounded bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
