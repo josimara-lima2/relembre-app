@@ -3,12 +3,12 @@ import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import PageHome from './pages/PageHome';
 import PageMetaAgua from './pages/PageMetaAgua';
 import Layout from './layout/Layout';
-import useAlertScheduler from './hooks/useAlertScheduler';
+import useFocusSession from './hooks/useFocusSession';
 import AuthScreen, { PasswordRecoveryScreen } from './components/AuthScreen';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 
 function AuthenticatedApp({ user }) {
-  useAlertScheduler(user.id);
+  const focusSession = useFocusSession(user.id);
   return (
     <Router>
       <Routes>
@@ -16,7 +16,7 @@ function AuthenticatedApp({ user }) {
           path="/"
           element={
             <Layout>
-              <PageHome user={user} />
+              <PageHome user={user} focusSession={focusSession} />
             </Layout>
           }
         />

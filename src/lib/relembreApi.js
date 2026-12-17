@@ -35,14 +35,3 @@ export async function fetchHabitTips(habitKey) {
   if (error) throw error;
   return data ?? [];
 }
-
-export async function fetchRandomHabitTip() {
-  const { data, error } = await supabase
-    .from('habit_tips')
-    .select('id, habit_key, title, body');
-
-  if (error) throw error;
-  if (!data?.length) return null;
-
-  return data[Math.floor(Math.random() * data.length)];
-}
